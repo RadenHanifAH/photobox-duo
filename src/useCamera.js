@@ -6,7 +6,7 @@ export function useCamera(deviceId) {
     if (!deviceId) return
     let s, stopped = false
     navigator.mediaDevices
-      .getUserMedia({ video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } })
+      .getUserMedia({ video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } } })
       .then(got => {
         if (stopped) return got.getTracks().forEach(t => t.stop())
         s = got

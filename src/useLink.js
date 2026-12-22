@@ -141,7 +141,7 @@ export function useGuest(host, facing, onData) {
     if (!host) return
     let stream, stopped = false
     setCameraError('')
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } } })
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } } })
       .then(s => {
         if (stopped) return s.getTracks().forEach(t => t.stop())
         stream = s
