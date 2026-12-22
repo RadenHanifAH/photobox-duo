@@ -215,7 +215,7 @@ export default function App({ host }) {
             </label>
             {mirrorBox('B')}
             {source === 'local' ? <div>{picker('B')}</div>
-              : phoneStream ? <p>HP tersambung.</p>
+              : pc.stream ? <p>HP tersambung.</p>
               : <div>
                   {qr ? <img className="qr" src={qr} alt="Kode QR untuk HP" /> : <p>Menyiapkan kode QR…</p>}
                   <label>Alamat untuk HP <input value={address} onChange={e => setAddress(e.target.value)} /></label>
