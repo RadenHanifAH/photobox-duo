@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { GRIDS, FILTERS } from './grids.js'
 import { compose } from './compose.js'
 import { useCamera } from './useCamera.js'
-import { usePhone } from './usePhone.js'
+import { useHost, useGuest } from './useLink.js'
 import QRCode from 'qrcode'
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -35,8 +35,11 @@ function Video({ stream, mirror, filter, innerRef }) {
   return <video ref={ref} autoPlay playsInline muted style={{ filter, transform: mirror ? 'scaleX(-1)' : 'none' }} />
 }
 
-export default function App() {
-  const [mode, setMode] = useState(1)
+export default function App({ host }) {
+  const isPhone = Boolean(host)
+  const [mode, setMode] = useState(isPhone ? 2 : 1)
+  const [facing, setFacing] = useState('user')
+  const cancel = useRef(false)
   const [devices, setDevices] = useState([])
   const [ids, setIds] = useState({ A: '', B: '' })
   const [mirror, setMirror] = useState({ A: true, B: false })
@@ -51,13 +54,20 @@ export default function App() {
   const [fontsReady, setFontsReady] = useState(false)
   const [source, setSource] = useState('local')
   const usingPhone = mode === 2 && source === 'phone'
-  const [peerId, phoneStream] = usePhone(usingPhone)
   const [address, setAddress] = useState(['localhost', '127.0.0.1'].includes(location.hostname) ? `${location.protocol}//${__LAN__}:${location.port}` : location.origin)
   const [qr, setQr] = useState('')
+  const local = { A: useCamera(isPhone ? '' : ids.A), B: useCamera(!isPhone && mode === 2 && source === 'local' && ids.B !== ids.A ? ids.B : '') }
+  const command = useRef(() => {})
+  const pc = useHost(!isPhone && usingPhone, local.A, d => command.current(d))
+  const phone = useGuest(host, facing, d => {
+    if ('grid' in d) { setGrid(d.grid); setFilter(d.filter); setDelay(d.delay); setBusy(d.busy); setCount(d.count); setMirror(d.mirror) }
+    if ('shots' in d) setShots(d.shots)
+    if ('result' in d) setResult(d.result)
+  })
+  const peerId = pc.id
   const link = peerId ? `${address}/?remote=${peerId}` : ''
   useEffect(() => { if (link) QRCode.toDataURL(link, { width: 220 }).then(setQr); else setQr('') }, [link])
-  const local = { A: useCamera(ids.A), B: useCamera(mode === 2 && source === 'local' && ids.B !== ids.A ? ids.B : '') }
-  const streams = { A: local.A, B: usingPhone ? phoneStream : local.B }
+  const streams = isPhone ? { A: phone.remote, B: phone.local } : { A: local.A, B: usingPhone ? pc.stream : local.B }
   const videos = { A: useRef(null), B: useRef(null) }
   const live = useRef(streams)
   live.current = streams
@@ -81,6 +91,7 @@ export default function App() {
   useEffect(() => {
     Promise.all([document.fonts.load('700 40px Fredoka'), document.fonts.load('700 40px "Playfair Display"')])
       .finally(() => setFontsReady(true))
+    if (isPhone) return
     const list = async () => {
       const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput')
       setDevices(cams)
@@ -103,10 +114,12 @@ export default function App() {
   async function start() {
     const total = Math.max(...['A', 'B'].map(c => theme.slots.filter(s => s[0] === c).length))
     const taken = []
+    cancel.current = false
     setBusy(true); reset(); setError('')
     stage.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
     for (let i = 0; i < total; i++) {
-      for (let n = delay; n > 0; n--) { setCount(`Foto ${i + 1}/${total}: ${n}`); await sleep(1000) }
+      for (let n = delay; n > 0 && !cancel.current; n--) { setCount(`Foto ${i + 1}/${total}: ${n}`); await sleep(1000) }
+      if (cancel.current) break
       const shot = {}
       for (const k of ['A', 'B']) {
         const v = videos[k].current
@@ -117,9 +130,30 @@ export default function App() {
       setShots(taken.map(s => ({ A: s.A.toDataURL('image/jpeg'), B: s.B.toDataURL('image/jpeg'), raw: s })))
       setCount('Cekrek!'); await sleep(600)
     }
-    if (taken.length === total) setResult({ url: compose(theme, taken), strip: theme.W === 600 })
+    if (cancel.current) reset()
+    else if (taken.length === total) setResult({ url: compose(theme, taken), strip: theme.W === 600 })
     setCount(''); setBusy(false)
   }
+
+  // Perintah dari HP dijalankan di laptop
+  command.current = d => {
+    if (d.cancel) cancel.current = true
+    if (busy) return
+    if (d.grid !== undefined) { setGrid(d.grid); reset() }
+    if (d.filter !== undefined) setFilter(d.filter)
+    if (d.delay !== undefined) setDelay(d.delay)
+    if (d.start) start()
+  }
+  useEffect(() => { pc.conn?.send({ grid, filter, delay, busy, count, mirror }) }, [pc.conn, grid, filter, delay, busy, count, mirror])
+  useEffect(() => { pc.conn?.send({ shots: shots.map(({ A, B }) => ({ A, B })) }) }, [pc.conn, shots])
+  useEffect(() => { pc.conn?.send({ result }) }, [pc.conn, result])
+
+  // Di HP tombol mengirim perintah, di laptop langsung mengubah
+  const chooseGrid = i => isPhone ? phone.send({ grid: i }) : (setGrid(i), reset())
+  const chooseFilter = f => isPhone ? phone.send({ filter: f }) : setFilter(f)
+  const chooseDelay = n => isPhone ? phone.send({ delay: n }) : setDelay(n)
+  const startShoot = () => isPhone ? phone.send({ start: true }) : start()
+  const cancelShoot = () => { if (isPhone) phone.send({ cancel: true }); else cancel.current = true }
 
   const used = { A: 0, B: 0 }
   const keys = mode === 2 ? ['A', 'B'] : ['A']
@@ -154,13 +188,20 @@ export default function App() {
           </div>
           <div className="source">{keys.map(k => <Video key={k} innerRef={videos[k]} stream={streams[k]} />)}</div>
           <label>Timer
-            <select value={delay} disabled={busy} onChange={e => setDelay(Number(e.target.value))}>
+            <select value={delay} disabled={busy} onChange={e => chooseDelay(Number(e.target.value))}>
               {[3, 5, 10].map(n => <option key={n} value={n}>{n} detik</option>)}
             </select>
           </label>
-          <button className="go" disabled={busy || !(streams.A || streams.B)} onClick={start}>{result ? 'Foto ulang' : 'Mulai foto'}</button>
+          <button className="go" disabled={busy || !(streams.A || streams.B)} onClick={startShoot}>{result ? 'Foto ulang' : 'Mulai foto'}</button>
+          {busy && <button onClick={cancelShoot}>Batal</button>}
         </section>
 
+        {isPhone ? (
+          <section className="panel count-box">
+            <p>{phone.status}</p>
+            <button disabled={busy} onClick={() => setFacing(facing === 'user' ? 'environment' : 'user')}>Balik kamera HP</button>
+          </section>
+        ) : (
         <section className="panel count-box">
           <h2>Jumlah kamera</h2>
           {[1, 2].map(n => <button key={n} disabled={busy} aria-pressed={mode === n} onClick={() => { setMode(n); reset() }}>{n} kamera</button>)}
@@ -182,17 +223,18 @@ export default function App() {
                 </div>}
           </>}
         </section>
+        )}
 
         <section className="panel filter-box">
           <h2>Filter</h2>
-          {FILTERS.map(([name, css]) => <button key={name} disabled={busy} aria-pressed={filter === css} onClick={() => setFilter(css)}>{name}</button>)}
+          {FILTERS.map(([name, css]) => <button key={name} disabled={busy} aria-pressed={filter === css} onClick={() => chooseFilter(css)}>{name}</button>)}
         </section>
 
         <section className="panel grid-box">
           <h2>Grid</h2>
           <div className="grids">
             {GRIDS.map((g, i) => (
-              <button key={g.name} disabled={busy} aria-pressed={i === grid} onClick={() => { setGrid(i); reset() }}>
+              <button key={g.name} disabled={busy} aria-pressed={i === grid} onClick={() => chooseGrid(i)}>
                 <img src={thumbs[i]} alt="" />{g.name}
               </button>
             ))}
