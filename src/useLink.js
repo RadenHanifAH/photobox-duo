@@ -1,18 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
 import Peer from 'peerjs'
 
+// Server TURN meneruskan video kalau dua perangkat tidak bisa tersambung langsung (beda jaringan).
+// Isi lewat environment variable: VITE_TURN_URLS (pisahkan dengan koma), VITE_TURN_USERNAME, VITE_TURN_CREDENTIAL
+const { VITE_TURN_URLS: urls, VITE_TURN_USERNAME: username, VITE_TURN_CREDENTIAL: credential } = import.meta.env
+const options = urls
+  ? { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: urls.split(','), username, credential }] } }
+  : undefined
+
 // Laptop: menerima kamera dan perintah dari HP, lalu mengirim kamera laptop
 export function useHost(enabled, camera, onCommand) {
   const [id, setId] = useState('')
   const [stream, setStream] = useState(null)
   const [conn, setConn] = useState(null)
+  const [media, setMedia] = useState('')
   const latest = useRef({})
   latest.current = { camera, onCommand }
   const callRef = useRef(null)
   useEffect(() => {
     if (!enabled) return
     let timer
-    const peer = new Peer()
+    const peer = new Peer(options)
     peer.on('open', setId)
     // Sambungan ke server PeerJS bisa putus saat menunggu, sambungkan lagi
     peer.on('disconnected', () => {
@@ -27,20 +35,25 @@ export function useHost(enabled, camera, onCommand) {
     peer.on('call', call => {
       callRef.current?.close()
       callRef.current = call
+      setMedia('connecting')
       call.answer(latest.current.camera || undefined)
       call.on('stream', setStream)
       call.peerConnection.addEventListener('connectionstatechange', () => {
-        if (callRef.current === call && ['failed', 'disconnected', 'closed'].includes(call.peerConnection.connectionState)) setStream(null)
+        if (callRef.current !== call) return
+        const state = call.peerConnection.connectionState
+        setMedia(state)
+        if (state === 'connected' && call.remoteStream) setStream(call.remoteStream)
+        if (['failed', 'disconnected', 'closed'].includes(state)) setStream(null)
       })
     })
-    return () => { clearTimeout(timer); peer.destroy(); setId(''); setStream(null); setConn(null) }
+    return () => { clearTimeout(timer); peer.destroy(); setId(''); setStream(null); setConn(null); setMedia('') }
   }, [enabled])
   useEffect(() => {
     const track = camera?.getVideoTracks()[0]
     const sender = callRef.current?.peerConnection?.getSenders().find(s => s.track?.kind === 'video')
     if (track) sender?.replaceTrack(track)
   }, [camera])
-  return { id, stream, conn }
+  return { id, stream, conn, media }
 }
 
 // HP: mengirim kameranya, menerima kamera laptop dan isi layar
@@ -107,7 +120,7 @@ export function useGuest(host, facing, onData) {
     startCall.current = call
 
     function connect() {
-      const p = new Peer()
+      const p = new Peer(options)
       peer = p
       watch()
       p.on('open', () => {

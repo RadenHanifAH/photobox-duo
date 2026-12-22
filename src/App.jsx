@@ -56,6 +56,7 @@ export default function App({ host }) {
   const usingPhone = mode === 2 && source === 'phone'
   const [address, setAddress] = useState(['localhost', '127.0.0.1'].includes(location.hostname) ? `${location.protocol}//${__LAN__}:${location.port}` : location.origin)
   const [qr, setQr] = useState('')
+  const [copied, setCopied] = useState(false)
   const local = { A: useCamera(isPhone ? '' : ids.A), B: useCamera(!isPhone && mode === 2 && source === 'local' && ids.B !== ids.A ? ids.B : '') }
   const command = useRef(() => {})
   const pc = useHost(!isPhone && usingPhone, local.A, d => command.current(d))
@@ -67,6 +68,10 @@ export default function App({ host }) {
   const peerId = pc.id
   const link = peerId ? `${address}/?remote=${peerId}` : ''
   useEffect(() => { if (link) QRCode.toDataURL(link, { width: 220 }).then(setQr); else setQr('') }, [link])
+  const copyLink = () => navigator.clipboard.writeText(link)
+    .then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) })
+    .catch(() => setError('Link tidak bisa disalin. Salin manual dari teks di bawah QR.'))
+  const shareLink = () => navigator.share({ title: 'Photobox Duo', url: link }).catch(() => {})
   const streams = isPhone ? { A: phone.remote, B: phone.local } : { A: local.A, B: usingPhone ? pc.stream : local.B }
   const videos = { A: useRef(null), B: useRef(null) }
   const live = useRef(streams)
@@ -199,7 +204,7 @@ export default function App({ host }) {
         {isPhone ? (
           <section className="panel count-box">
             <p>{phone.status}</p>
-            <button disabled={busy} onClick={() => setFacing(facing === 'user' ? 'environment' : 'user')}>Balik kamera HP</button>
+            <button disabled={busy} onClick={() => setFacing(facing === 'user' ? 'environment' : 'user')}>Balik kamera</button>
           </section>
         ) : (
         <section className="panel count-box">
@@ -210,16 +215,23 @@ export default function App({ host }) {
             <label>Kamera B dari
               <select value={source} disabled={busy} onChange={e => setSource(e.target.value)}>
                 <option value="local">Laptop ini</option>
-                <option value="phone">HP (pindai QR)</option>
+                <option value="phone">Perangkat lain (link / QR)</option>
               </select>
             </label>
             {mirrorBox('B')}
             {source === 'local' ? <div>{picker('B')}</div>
-              : pc.stream ? <p>HP tersambung.</p>
               : <div>
-                  {qr ? <img className="qr" src={qr} alt="Kode QR untuk HP" /> : <p>Menyiapkan kode QR…</p>}
-                  <label>Alamat untuk HP <input value={address} onChange={e => setAddress(e.target.value)} /></label>
-                  {link && <p className="link">{link}</p>}
+                  {pc.media === 'connected' ? <p>Perangkat lain tersambung.</p> : <>
+                    {pc.media && <p>{pc.media === 'failed' ? 'Video gagal tersambung. Coba pakai Wi-Fi yang sama.' : 'Menyambungkan video…'}</p>}
+                    {qr ? <img className="qr" src={qr} alt="Kode QR untuk perangkat lain" /> : <p>Menyiapkan link…</p>}
+                  </>}
+                  {link && <>
+                    <button onClick={copyLink}>{copied ? 'Tersalin' : 'Salin link'}</button>
+                    {navigator.share && <button onClick={shareLink}>Bagikan</button>}
+                    <p className="link">{link}</p>
+                  </>}
+                  {['localhost', '127.0.0.1'].includes(location.hostname) &&
+                    <label>Alamat untuk perangkat lain <input value={address} onChange={e => setAddress(e.target.value)} /></label>}
                 </div>}
           </>}
         </section>
