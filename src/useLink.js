@@ -128,7 +128,7 @@ export function useGuest(host, facing, onData) {
         setStatus('Menyambungkan ke laptop…')
         const c = p.connect(host)
         conn.current = c
-        c.on('open', () => setStatus('Tersambung ke laptop. Biarkan layar HP tetap menyala.'))
+        c.on('open', () => setStatus('Tersambung ke laptop. Biarkan layar ini tetap menyala.'))
         c.on('data', d => handler.current(d))
         c.on('close', () => { if (p === peer) retry() })
         call()
