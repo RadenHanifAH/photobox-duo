@@ -168,7 +168,7 @@ export default function App({ host }) {
 
   return (
     <main>
-      <h1>Photobox Duo</h1>
+      <h1>Photobox</h1>
       <div className="layout">
         <section className="panel camera" ref={stage}>
           {error && <p>{error}</p>}

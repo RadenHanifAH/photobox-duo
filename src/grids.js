@@ -16,7 +16,9 @@ function layout(kind) {
 }
 
 // nama, layout, latar, warna teks, aksen, motif, judul, subjudul
-export const GRIDS = [
+import { EXTRA } from './themes.js'
+
+const BASIC = [
   ['Merah Gold', 'six', '#6e0f1f', '#fff', '#d4af37', 'sparkle', 'Golden Moments', 'photobox duo'],
   ['Wedding Ivory', 'strip', '#fffaf0', '#6e0f1f', '#c9a227', 'frame', 'Forever', 'our special day'],
   ['Velvet Curtain', 'quad', '#7a1022', '#f6d97a', '#d4af37', 'curtain', 'Showtime', 'smile please'],
@@ -38,6 +40,8 @@ export const GRIDS = [
   ['Pesta Ulang Tahun', 'quad', '#fff3c4', '#6e0f1f', '#e8641b', 'confetti', 'Happy Birthday', 'make a wish'],
   ['Wisuda', 'eight', '#4a0a16', '#fff', '#d4af37', 'rays', 'Graduation', 'kita berhasil'],
 ].map(([name, kind, bg, ink, accent, style, title, sub]) => ({ name, bg, ink, accent, style, title, sub, ...layout(kind) }))
+
+export const GRIDS = [...EXTRA, ...BASIC]
 
 export const FILTERS = [
   ['Asli', 'none'], ['Hitam Putih', 'grayscale(1) contrast(1.1)'], ['Sepia', 'sepia(.85)'],

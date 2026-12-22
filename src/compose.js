@@ -51,9 +51,18 @@ export function compose(t, shots, scale = 1) {
   c.width = t.W * scale; c.height = 1800 * scale
   const x = c.getContext('2d')
   x.scale(scale, scale)
+  const used = { A: 0, B: 0 }
+  if (t.paint) {
+    t.paint(x)
+    t.slots.forEach((slot, i) => {
+      const [cam, sx, sy, w, h] = slot
+      t.frame?.(x, slot, i)
+      cover(x, shots[used[cam]++][cam], sx, sy, w, h)
+    })
+    return c.toDataURL('image/png')
+  }
   background(x, t)
   extras(x, t)
-  const used = { A: 0, B: 0 }
   t.slots.forEach(([cam, sx, sy, w, h]) => {
     box(x, t.accent, sx - 10, sy - 10, w + 20, h + 20)
     box(x, '#fff', sx - 5, sy - 5, w + 10, h + 10)
